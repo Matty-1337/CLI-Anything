@@ -127,7 +127,8 @@ def _normalise_usage_rows(rows) -> list[dict]:
 
 
 def _enabled_app_columns(db, table: str) -> str:
-    columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+    # Reviewed: sqlite3 PRAGMA; table is a constant from the callers ("mcp_servers", "skills").
+    columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
     parts = []
     for app in _MANAGED_APPS:
         column = f"enabled_{app}"
@@ -680,7 +681,8 @@ def mcp_enable(ctx: click.Context, server_id: str, app: str, on: bool) -> None:
     db = connect_db(ctx.obj.get("db_path"))
     try:
         col = f"enabled_{app}"
-        db.execute(f"UPDATE mcp_servers SET {col}=? WHERE id=?", (int(on), server_id))
+        # Reviewed: sqlite3, the column name comes from _resolve_app (VALID_APP_TYPES allowlist); values are bound.
+        db.execute(f"UPDATE mcp_servers SET {col}=? WHERE id=?", (int(on), server_id))  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         if db.total_changes == 0:
             click.echo(f"MCP server '{server_id}' not found", err=True)
             raise SystemExit(1)

@@ -17,6 +17,7 @@ setup(
     include_package_data=True,
     package_data={"cli_anything.calibre": ["skills/*.md", "README.md"]},
     install_requires=[
+        "defusedxml>=0.7.1",
         "click>=8.0.0",
         "prompt-toolkit>=3.0.0",
     ],

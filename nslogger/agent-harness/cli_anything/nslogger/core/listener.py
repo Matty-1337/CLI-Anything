@@ -10,7 +10,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from importlib import resources
+# Reviewed: a Python 3.7 compatibility rule; this package requires Python 3.10 or later.
+from importlib import resources  # nosemgrep: python.lang.compatibility.python37.python37-compatibility-importlib2
 from typing import Callable, Optional
 from .message import LogMessage
 from .parser import _parse_message, ParseError

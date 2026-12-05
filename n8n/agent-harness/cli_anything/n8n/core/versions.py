@@ -94,7 +94,8 @@ def _auto_prune(conn: sqlite3.Connection, workflow_id: str, keep: int = 50) -> N
     if to_delete:
         placeholders = ",".join("?" for _ in to_delete)
         with conn:
-            conn.execute(f"DELETE FROM workflow_versions WHERE id IN ({placeholders})", to_delete)
+            # Reviewed: sqlite3; the f-string only inserts "?" placeholders; ids are bound.
+            conn.execute(f"DELETE FROM workflow_versions WHERE id IN ({placeholders})", to_delete)  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
 
 
 def list_versions(workflow_id: str, *, limit: int = 20) -> list[dict[str, Any]]:
@@ -165,7 +166,8 @@ def prune_versions(workflow_id: str, *, keep: int = 10) -> int:
         if to_delete:
             placeholders = ",".join("?" for _ in to_delete)
             with conn:
-                conn.execute(
+                # Reviewed: sqlite3; the f-string only inserts "?" placeholders; ids are bound.
+                conn.execute(  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
                     f"DELETE FROM workflow_versions WHERE id IN ({placeholders})",
                     to_delete,
                 )

@@ -4,7 +4,8 @@ import os
 import re
 import zipfile
 from pathlib import Path
-from xml.etree import ElementTree as ET
+# EPUB files are untrusted input: defusedxml refuses entity expansion and external references.
+from defusedxml import ElementTree as ET
 
 from cli_anything.calibre.utils.calibre_backend import (
     run_calibredb,
