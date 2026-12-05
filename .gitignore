@@ -12,6 +12,7 @@
 
 # Step 2: Allow .gitignore, README, assets, and marketplace
 !.gitignore
+!/.gitleaksignore
 !/README.md
 !/CITATION.cff
 !/CONTRIBUTING.md

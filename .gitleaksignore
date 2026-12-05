@@ -1,0 +1,21 @@
+# Reviewed gitleaks findings that are not secrets (2026-12-04).
+# Fingerprints use /work because the local-ci secret scan mounts the checkout there.
+# Any new finding still fails the scan.
+
+# PostHog project token (phc_): a public ingest key, sent to every browser by design.
+/work/cli-hub/cli_hub/analytics.py:generic-api-key:20
+/work/docs/hub/index-modern.html:generic-api-key:2639
+
+# Test fixtures: made-up keys used to test masking and settings storage.
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:154
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:161
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:187
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:204
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:309
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:416
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:427
+/work/cc-switch/agent-harness/cli_anything/ccswitch/tests/test_core.py:generic-api-key:671
+/work/n8n/agent-harness/cli_anything/n8n/tests/test_core.py:generic-api-key:33
+
+# Zotero item-key alphabet: a constant character set, not a key.
+/work/zotero/agent-harness/cli_anything/zotero/utils/zotero_sqlite.py:generic-api-key:16
