@@ -126,6 +126,11 @@ export OBSIDIAN_API_KEY=YOUR_KEY
 cli-anything-obsidian vault list
 ```
 
+The plugin serves HTTPS with a self-signed certificate. Its certificate is accepted without
+verification only on loopback (`localhost`, `127.x`, `::1`). For another host, such as Obsidian on
+a different machine, set `OBSIDIAN_CA_BUNDLE` to the plugin certificate file
+(served by the plugin at `/obsidian-local-rest-api.crt`) so the key is only sent to a verified server.
+
 ## Example Workflow
 
 ```bash

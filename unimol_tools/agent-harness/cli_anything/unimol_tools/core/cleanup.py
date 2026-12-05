@@ -8,6 +8,29 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime
 
 
+
+def _safe_extract(tar: tarfile.TarFile, dest: str) -> None:
+    """Extract tar into dest, refusing members that would land outside it."""
+    root = os.path.realpath(dest)
+    members = []
+    for member in tar.getmembers():
+        target = os.path.realpath(os.path.join(root, member.name))
+        if os.path.commonpath([root, target]) != root:
+            raise ValueError(f"Archive member escapes the restore folder: {member.name}")
+        if member.issym() or member.islnk():
+            # A symlink target is relative to the link; a hardlink target is relative to the archive root.
+            base = os.path.dirname(target) if member.issym() else root
+            link = os.path.realpath(os.path.join(base, member.linkname))
+            if os.path.commonpath([root, link]) != root:
+                raise ValueError(f"Archive link points outside the restore folder: {member.name}")
+        if member.isdev():
+            raise ValueError(f"Archive holds a device file: {member.name}")
+        members.append(member)
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(dest, members=members, filter="data")
+    else:
+        tar.extractall(dest, members=members)
+
 def delete_model(project: Dict[str, Any], run_id: str,
                 confirm: bool = True) -> bool:
     """
@@ -191,7 +214,7 @@ def restore_model(project: Dict[str, Any], run_id: str) -> Dict[str, Any]:
     try:
         # Extract archive
         with tarfile.open(archive_path, "r:gz") as tar:
-            tar.extractall(experiments_dir)
+            _safe_extract(tar, experiments_dir)
 
         # Update project metadata
         run["archived"] = False

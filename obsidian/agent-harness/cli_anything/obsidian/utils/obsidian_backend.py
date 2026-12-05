@@ -2,18 +2,45 @@
 
 Obsidian Local REST API plugin runs an HTTPS server (default: https://localhost:27124).
 Authentication is via Bearer token configured in the plugin settings.
-Uses self-signed certificate by default (verify=False).
+The plugin uses a self-signed certificate by default. Verification is skipped only for
+loopback hosts; set OBSIDIAN_CA_BUNDLE to a certificate file to verify any host against it.
 """
+
+import ipaddress
+import os
+from typing import Any
+from urllib.parse import urlparse
 
 import requests
 import urllib3
-from typing import Any
 
 # Suppress InsecureRequestWarning for self-signed certs
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Default Obsidian Local REST API URL
 DEFAULT_BASE_URL = "https://localhost:27124"
+
+def _verify(base_url: str) -> bool | str:
+    """TLS verification for a request to base_url.
+
+    OBSIDIAN_CA_BUNDLE (a certificate file) wins. Otherwise the self-signed certificate is
+    accepted only on loopback, so the API key is never sent unverified to another host.
+    """
+    bundle = os.environ.get("OBSIDIAN_CA_BUNDLE")
+    if bundle:
+        return bundle
+    return not _is_loopback((urlparse(base_url).hostname or "").lower().rstrip("."))
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return address.is_loopback or bool(mapped and mapped.is_loopback)
 
 
 def _headers(api_key: str, accept: str = "application/json",
@@ -31,7 +58,7 @@ def api_get(base_url: str, endpoint: str, api_key: str,
     url = f"{base_url.rstrip('/')}{endpoint}"
     try:
         resp = requests.get(url, headers=_headers(api_key),
-                           params=params, timeout=timeout, verify=False)
+                           params=params, timeout=timeout, verify=_verify(base_url))
         resp.raise_for_status()
         if resp.status_code == 204 or not resp.content:
             return {"status": "ok"}
@@ -62,7 +89,7 @@ def api_post(base_url: str, endpoint: str, api_key: str,
     try:
         resp = requests.post(url, headers=_headers(api_key),
                             json=data, params=params,
-                            timeout=timeout, verify=False)
+                            timeout=timeout, verify=_verify(base_url))
         resp.raise_for_status()
         if resp.status_code == 204 or not resp.content:
             return {"status": "ok"}
@@ -100,7 +127,7 @@ def api_post_raw(base_url: str, endpoint: str, api_key: str,
         headers = _headers(api_key, content_type=content_type)
         resp = requests.post(url, headers=headers,
                              data=body.encode("utf-8"), params=params,
-                             timeout=timeout, verify=False)
+                             timeout=timeout, verify=_verify(base_url))
         resp.raise_for_status()
         if resp.status_code == 204 or not resp.content:
             return {"status": "ok"}
@@ -131,7 +158,7 @@ def api_put(base_url: str, endpoint: str, api_key: str,
     try:
         headers = _headers(api_key, content_type=content_type)
         resp = requests.put(url, headers=headers, data=content.encode("utf-8"),
-                           timeout=timeout, verify=False)
+                           timeout=timeout, verify=_verify(base_url))
         resp.raise_for_status()
         if resp.status_code == 204 or not resp.content:
             return {"status": "ok"}
@@ -160,7 +187,7 @@ def api_delete(base_url: str, endpoint: str, api_key: str,
     url = f"{base_url.rstrip('/')}{endpoint}"
     try:
         resp = requests.delete(url, headers=_headers(api_key),
-                              timeout=timeout, verify=False)
+                              timeout=timeout, verify=_verify(base_url))
         resp.raise_for_status()
         if resp.status_code == 204 or not resp.content:
             return {"status": "ok"}
@@ -190,7 +217,7 @@ def is_available(api_key: str, base_url: str = DEFAULT_BASE_URL) -> bool:
             f"{base_url.rstrip('/')}/",
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=5,
-            verify=False,
+            verify=_verify(base_url),
         )
         return resp.status_code == 200
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):

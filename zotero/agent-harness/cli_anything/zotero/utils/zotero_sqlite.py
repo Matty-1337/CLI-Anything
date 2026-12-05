@@ -404,7 +404,8 @@ def fetch_items(
     if limit is not None:
         sql += f"\nLIMIT {int(limit)}"
     with closing(connect_readonly(sqlite_path)) as conn:
-        rows = conn.execute(sql, params).fetchall()
+        # Reviewed: sqlite3 read-only; WHERE parts are constants with "?" placeholders; values are bound.
+        rows = conn.execute(sql, params).fetchall()  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         return [_normalize_item(conn, row, include_related=False) for row in rows]
 
 
@@ -470,7 +471,8 @@ def find_items_by_title(
     )
     params.extend([query.lower(), f"{query.lower()}%", query.lower(), int(limit)])
     with closing(connect_readonly(sqlite_path)) as conn:
-        rows = conn.execute(sql, params).fetchall()
+        # Reviewed: sqlite3 read-only; WHERE parts are constants with "?" placeholders; values are bound.
+        rows = conn.execute(sql, params).fetchall()  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         return [_normalize_item(conn, row, include_related=False) for row in rows]
 
 
@@ -486,7 +488,8 @@ def resolve_item(sqlite_path: Path | str, ref: str | int, *, library_id: int | N
             where += " AND i.libraryID = ?"
             params.append(int(library_id))
     with closing(connect_readonly(sqlite_path)) as conn:
-        rows = conn.execute(_base_item_select() + f"\nWHERE {where}\nORDER BY i.libraryID, i.itemID", params).fetchall()
+        # Reviewed: sqlite3 read-only; WHERE parts are constants with "?" placeholders; values are bound.
+        rows = conn.execute(_base_item_select() + f"\nWHERE {where}\nORDER BY i.libraryID, i.itemID", params).fetchall()  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         if not rows:
             return None
         if len(rows) > 1 and library_id is None and not _is_numeric_ref(ref):
