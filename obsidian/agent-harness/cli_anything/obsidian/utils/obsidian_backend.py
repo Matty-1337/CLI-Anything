@@ -6,6 +6,7 @@ The plugin uses a self-signed certificate by default. Verification is skipped on
 loopback hosts; set OBSIDIAN_CA_BUNDLE to a certificate file to verify any host against it.
 """
 
+import ipaddress
 import os
 from typing import Any
 from urllib.parse import urlparse
@@ -19,9 +20,6 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 # Default Obsidian Local REST API URL
 DEFAULT_BASE_URL = "https://localhost:27124"
 
-_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
-
-
 def _verify(base_url: str) -> bool | str:
     """TLS verification for a request to base_url.
 
@@ -31,8 +29,18 @@ def _verify(base_url: str) -> bool | str:
     bundle = os.environ.get("OBSIDIAN_CA_BUNDLE")
     if bundle:
         return bundle
-    host = (urlparse(base_url).hostname or "").lower()
-    return host not in _LOOPBACK_HOSTS
+    return not _is_loopback((urlparse(base_url).hostname or "").lower().rstrip("."))
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return address.is_loopback or bool(mapped and mapped.is_loopback)
 
 
 def _headers(api_key: str, accept: str = "application/json",

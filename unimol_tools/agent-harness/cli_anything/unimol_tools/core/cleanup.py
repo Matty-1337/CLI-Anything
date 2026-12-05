@@ -18,7 +18,9 @@ def _safe_extract(tar: tarfile.TarFile, dest: str) -> None:
         if os.path.commonpath([root, target]) != root:
             raise ValueError(f"Archive member escapes the restore folder: {member.name}")
         if member.issym() or member.islnk():
-            link = os.path.realpath(os.path.join(os.path.dirname(target), member.linkname))
+            # A symlink target is relative to the link; a hardlink target is relative to the archive root.
+            base = os.path.dirname(target) if member.issym() else root
+            link = os.path.realpath(os.path.join(base, member.linkname))
             if os.path.commonpath([root, link]) != root:
                 raise ValueError(f"Archive link points outside the restore folder: {member.name}")
         if member.isdev():

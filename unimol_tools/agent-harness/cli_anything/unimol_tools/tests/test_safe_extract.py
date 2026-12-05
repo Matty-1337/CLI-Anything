@@ -19,7 +19,7 @@ def _archive(path, members):
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
             else:
-                info.type = tarfile.SYMTYPE
+                info.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
                 info.linkname = target
                 tar.addfile(info)
 
@@ -47,6 +47,16 @@ def test_refuses_a_member_outside_the_folder(tmp_path):
 def test_refuses_a_link_pointing_outside_the_folder(tmp_path):
     archive = tmp_path / "link.tar.gz"
     _archive(archive, [("run_1/link", "symlink", "../../outside")])
+    dest = tmp_path / "experiments"
+    dest.mkdir()
+    with tarfile.open(archive, "r:gz") as tar, pytest.raises(ValueError, match="link points outside"):
+        _safe_extract(tar, str(dest))
+
+
+def test_refuses_a_hardlink_pointing_outside_the_folder(tmp_path):
+    archive = tmp_path / "hard.tar.gz"
+    # Hardlink names are relative to the archive root: this one resolves above it.
+    _archive(archive, [("run_1/h", "hardlink", "run_1/../../outside")])
     dest = tmp_path / "experiments"
     dest.mkdir()
     with tarfile.open(archive, "r:gz") as tar, pytest.raises(ValueError, match="link points outside"):
