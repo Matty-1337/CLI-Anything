@@ -1,0 +1,131 @@
+# Scheduled checks for Matty-1337/CLI-Anything, on a Ubicloud runner.
+# Generated 2026-12-13 from the local-ci manifest entry for this repository (AutomationHub
+# config/local-ci/repos.json) by scripts/local-ci/gen-scheduled-workflow.mjs, when matty local CI
+# was retired. It replaces local CI's nightly and weekly lanes: the same steps, in the same digest-pinned
+# images, in the same order, as uid 1000. No path skipping (local CI ran these with ignorePaths).
+# Everything is report-only except the install steps: shadow steps run with continue-on-error, and the
+# reports in .harness/out are kept as a workflow artifact. Run one by hand with
+#   gh workflow run scheduled.yml -f kind=nightly   (or kind=weekly)
+name: scheduled
+
+on:
+  schedule:
+    - cron: "6 9 * * *"
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Which scheduled checks to run
+        type: choice
+        default: nightly
+        options:
+          - nightly
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    name: nightly
+    if: github.event_name == 'schedule' && github.event.schedule == '6 9 * * *' || github.event_name == 'workflow_dispatch' && inputs.kind == 'nightly'
+    runs-on: ubicloud-standard-2
+    timeout-minutes: 84
+    concurrency:
+      group: scheduled-nightly-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      HARNESS_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      LOCAL_CI_TRUST: main
+      LOCAL_CI_CHANGED_KNOWN: "0"
+      LOCAL_CI_CHANGED_FILES_B64: ""
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare (uid 1000 workspace, cache folders)
+        run: |
+          set -eu
+          sudo chown -R 1000:1000 "$GITHUB_WORKSPACE"
+
+      - name: "Harness: osv-scanner"
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          CI: "true"
+          HOME: "/tmp"
+          HARNESS_SCRIPT: "H4sIAAAAAAAACoVUS4/bNhC+81d8kRdduwjl3eS27qYIiqDpJQHWQS5NUdDkyGJX4ggcyl4X/fEFKdv7CNDexCH5vYaj2avlxoeltGqGjyYGEoEkGm4gZDk47MYuUDQb3/l0gDPJbIwQ5pGETLQt1m8XNX4xMXpy8AGpJaQ4SiKH3gTfkCSY4NQMcQynE4MPgRxYdlqsCYEifG+2VGNtTRDQjuIBHdv7xnd0umVbsvc8Jpit8UESfmXednQp+Lz+qmZFXubCPvpEgrqdLC15TEuWXf2XcFgVqGwSpkmZOGGehVjuBxNpgUjGSS4n3lJqKWLvU07oS/S7w6Ug0sCxuCpYeXkpqFPe9tvAkepn1ujBJ8E19i2FjNv44AQmHFLrw/Y19q23LbyoGQInmEldY3w3RkJLkW7ORDHBkfWOpMb7cAAXgYGD/psiFyp4yRgn8hg51moGrQPrSMLdjnBPNMiUhDUBic9hS/FlBl/nxBztMA+MSFsvKR5gTdcJGo7n7soio3856hOfuBwL2UrrHRW7Pmzl5lkoU8omPC3WifsOTeT++AKmen48DXeOIua/lXzd17ELsngN4cd2DkaEcuMEvA+gfkgHWA6NP2ccaeiMzR67Dtzku32thBL0qHhMt0+fjOrvnY/QA6oLHlOlYg/dTIvzc6rUxHB7LutCXKxU6gbvUF1MRyq1fBpACV54jJag4/P2aG26jve59NgXrXcUNznhw9RVaD0hP1LgmwK0ftD0YLvREQI7+rNnN04Ijxsnp8+LW5+OEA3H3iRkj9CaxzSMSZdpfBEA6uLxVOt4W+HNux+ulWVHtxc/K5v/GFmhowo+KODqn+sFVisF/LhQAEC2ZVQf3999+rBe6w93d5/vvpsgcpgwyo1kfAcd8ObqBfeEl8fgunyuVorEWOUb/I5X0PKd/j/KLyHr+j8Z+8gpR3qcxMz1XzqOKhqvJuCnUI0PXlpymJdTxdlidRrxi/neQlv89FLsAptDIqlUuXWl/gWyJPwmwQUAAA=="
+          HARNESS_SCRIPT_SHA256: "359d94a935df66bbde2314710b57a6ff084e23788684668b6ff20d2a9d31283f"
+          HARNESS_SCRIPT_NAME: "osv-scanner.sh"
+          HARNESS_RETRY_ONCE: "1"
+        run: |
+          docker run --rm --init --user 1000:1000 -e CI -e HARNESS_RETRY_ONCE -e HARNESS_RUN_ID -e HARNESS_SCRIPT -e HARNESS_SCRIPT_NAME -e HARNESS_SCRIPT_SHA256 -e HOME -v "$GITHUB_WORKSPACE:/work" -w /work --entrypoint sh ghcr.io/google/osv-scanner@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde -c 'set -eu; printf %s "$HARNESS_SCRIPT" | base64 -d | gunzip > /tmp/harness-step.sh; echo "harness script $HARNESS_SCRIPT_NAME sha256 $HARNESS_SCRIPT_SHA256"; mkdir -p .harness/out; exec sh /tmp/harness-step.sh'
+
+      - name: "Harness: Trivy cross-check"
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          CI: "true"
+          HOME: "/tmp"
+          HARNESS_SCRIPT: "H4sIAAAAAAAACnWTX08aQRTF3+dTHBcSIWVA61spaYw1xabRBExfrGmGnbvs1OXOZuYuSOKHb2YBq9E+3tn793fOdo5GC8ejWKoOpiYwxYgoVH/CbXDr7XGE3zAC1T4ICh8gJcHHtY65YaaA3K9qE1z0jF6gSCbkJeZn/SHmZkVIaTAxlakOlkboOCL7SjWxJc63u4ReO6yftaPRWzcVUzALVzlxFOG52g4wvfo2hWGLi9nV7dXF+Y8BCvdIFp4POaoD9pZ+r7xtKoqID66uyfaxaASb4ESo3eb7/Oa6bcW0poDCuMrxEp5ROLaOl3GA6Ntb2S1LqbbIDasOKhcFm9IIbuY/91hi26m9ANZTBHsZ4rYkWCNmYSLB+g1X3lgEkpAuOoO4FUUULkQZqkgC3SjfyGRY7lQY+UbU6sG6AF0j6/pGMhVW0MUuGEkaOPwTPWeKJyeqYXEV2lcUEVofhmq70IkOtGav6+CXIamsdW7yknSaMJJVvWs4hvUK4Em312N8wGm/rwBX4A5ZlzPoJeEM9+PEhkF56ZFNz2fXl/O5vpzNbmYttD2M5/OdTVD+YTCFUEgQEoxsDHp0gtMxCqeAWBHV+HiirGdSLw5KaqZjmtoaofSw82BEMkyKk5pOtq1VBgebQGu3ZB9IN7wzzGsQvxT+A+N5pgvxtbFefjgoBq0LH1ZGkESB1r6RupG3cmGocm9p0v2i9mBTmEEz4QT3eHrCHY6g4zule/IK77Nvt040yaLtCh+wCV4I7Pd+zVJxC1wVTu3a7Ck7drEkOz788N3eJofO8fntJn0stkIxU22rE/UXOpiv0UkEAAA="
+          HARNESS_SCRIPT_SHA256: "d06485f0ba60dab45028ae08286f0162e5919a8e638f6660215e7411fa38135f"
+          HARNESS_SCRIPT_NAME: "trivy-json.sh"
+          HARNESS_RETRY_ONCE: "1"
+        run: |
+          docker run --rm --init --user 1000:1000 -e CI -e HARNESS_RETRY_ONCE -e HARNESS_RUN_ID -e HARNESS_SCRIPT -e HARNESS_SCRIPT_NAME -e HARNESS_SCRIPT_SHA256 -e HOME -v "$GITHUB_WORKSPACE:/work" -w /work --entrypoint sh aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 -c 'set -eu; printf %s "$HARNESS_SCRIPT" | base64 -d | gunzip > /tmp/harness-step.sh; echo "harness script $HARNESS_SCRIPT_NAME sha256 $HARNESS_SCRIPT_SHA256"; mkdir -p .harness/out; exec sh /tmp/harness-step.sh'
+
+      - name: "Harness: osv-scanner report"
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          CI: "true"
+          HOME: "/tmp"
+          HARNESS_TOOL: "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"
+          HARNESS_TOOL_SHA256: "4d539eca19ed5abcdd3981246b221f848d7b6ab26c584d399f28e296758b4a9f"
+          HARNESS_TOOL_NAME: "osv-compare"
+          HARNESS_RETRY_ONCE: "1"
+        run: |
+          docker run --rm --init --user 1000:1000 -e CI -e HARNESS_RETRY_ONCE -e HARNESS_RUN_ID -e HARNESS_TOOL -e HARNESS_TOOL_NAME -e HARNESS_TOOL_SHA256 -e HOME -v "$GITHUB_WORKSPACE:/work" -w /work node:24-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496 'sh' '-c' 'set -eu; printf %s "$HARNESS_TOOL" | base64 -d | gunzip > /tmp/harness-tool.mjs; echo "harness tool $HARNESS_TOOL_NAME sha256 $HARNESS_TOOL_SHA256"; mkdir -p .harness/out; exec node /tmp/harness-tool.mjs "$@"' 'harness-tool' '--osv' '.harness/out/osv.json' '--trivy' '.harness/out/trivy.json' '--ignore' '.trivyignore' '--out' '.harness/out/osv.ctrf.json'
+
+      - name: "Harness: TruffleHog"
+        timeout-minutes: 25
+        continue-on-error: true
+        env:
+          CI: "true"
+          HOME: "/tmp"
+          HARNESS_SCRIPT: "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"
+          HARNESS_SCRIPT_SHA256: "195e6eb1e1ec479af59eafb1e4768b3b56826cb4366b3edc0b50a06a821a4e31"
+          HARNESS_SCRIPT_NAME: "trufflehog.sh"
+          HARNESS_RETRY_ONCE: "1"
+        run: |
+          docker run --rm --init --user 1000:1000 -e CI -e HARNESS_RETRY_ONCE -e HARNESS_RUN_ID -e HARNESS_SCRIPT -e HARNESS_SCRIPT_NAME -e HARNESS_SCRIPT_SHA256 -e HOME -v "$GITHUB_WORKSPACE:/work" -w /work --entrypoint sh trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452 -c 'set -eu; printf %s "$HARNESS_SCRIPT" | base64 -d | gunzip > /tmp/harness-step.sh; echo "harness script $HARNESS_SCRIPT_NAME sha256 $HARNESS_SCRIPT_SHA256"; mkdir -p .harness/out; exec sh /tmp/harness-step.sh'
+
+      - name: "Harness: TruffleHog report"
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          CI: "true"
+          HOME: "/tmp"
+          HARNESS_TOOL: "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"
+          HARNESS_TOOL_SHA256: "9d8c765089655f3bb5d06b6cc55a6977228516482a9ab92b2e91a15487ec5c8c"
+          HARNESS_TOOL_NAME: "tap-to-ctrf"
+          HARNESS_RETRY_ONCE: "1"
+        run: |
+          docker run --rm --init --user 1000:1000 -e CI -e HARNESS_RETRY_ONCE -e HARNESS_RUN_ID -e HARNESS_TOOL -e HARNESS_TOOL_NAME -e HARNESS_TOOL_SHA256 -e HOME -v "$GITHUB_WORKSPACE:/work" -w /work node:24-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496 'sh' '-c' 'set -eu; printf %s "$HARNESS_TOOL" | base64 -d | gunzip > /tmp/harness-tool.mjs; echo "harness tool $HARNESS_TOOL_NAME sha256 $HARNESS_TOOL_SHA256"; mkdir -p .harness/out; exec node /tmp/harness-tool.mjs "$@"' 'harness-tool' '--tap' '.harness/out/trufflehog.tap' '--out' '.harness/out/trufflehog.ctrf.json' '--name' 'harness-trufflehog'
+
+      - name: Collect reports
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" .harness 2>/dev/null || true
+          ls -la .harness/out 2>/dev/null || echo "No .harness/out folder"
+
+      - name: Upload harness reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harness-out-nightly
+          path: .harness/out
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 30
