@@ -284,8 +284,12 @@ def media_import(ctx, paths):
     normalized = [str(path.resolve()) for path in paths]
 
     def execute():
-        items = current.GetMediaPool().ImportMedia([{"FilePath": path} for path in normalized])
-        return [item.GetUniqueId() for item in items] if items else None
+        # Plain paths: the {"FilePath": ...} form is for image sequences (it needs StartIndex and EndIndex),
+        # and Resolve answers it with an empty list for an ordinary file.
+        items = current.GetMediaPool().ImportMedia(normalized) or []
+        if len(items) < len(normalized):
+            raise RuntimeError(f"Resolve imported {len(items)} of {len(normalized)} files")
+        return [item.GetUniqueId() for item in items]
 
     return mutation(ctx, "media.import", {"paths": normalized}, execute)
 
@@ -721,9 +725,11 @@ def fusion_import(ctx, item_ref, path, timeline_name):
     item = fx.find_item(fx.find_timeline(current, timeline_name), item_ref)
 
     def execute():
+        before = int(item.GetFusionCompCount() or 0)
         comp = item.ImportFusionComp(str(path.resolve()))
-        if comp is None:
-            return None
+        after = int(item.GetFusionCompCount() or 0)
+        if comp is None or after != before + 1:  # Resolve can hand back a comp it never attached
+            raise fx.FusionError(f"Resolve did not attach {path.name} to {item.GetName()} (comps {before} -> {after})")
         comp.SetAttrs({"COMPN_GlobalEnd": float(item.GetDuration() - 1)})
         return fx.item_summary(item)
 
