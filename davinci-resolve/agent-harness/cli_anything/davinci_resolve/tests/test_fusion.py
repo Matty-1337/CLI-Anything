@@ -739,3 +739,56 @@ def test_cli_add_comp_guards_v1_and_dry_run(fake_resolve):
 def test_help_lists_read_and_add_comp():
     result = CliRunner().invoke(cli_mod.cli, ["fusion", "--help"])
     assert "read" in result.output and "add-comp" in result.output
+
+
+# ---------------------------------------------------------------- imports are read back
+
+class _Resolve:
+    def GetProjectManager(self): return self
+    def SaveProject(self): return True
+
+
+def _import_project(monkeypatch):
+    project, resolve = FakeProject(), _Resolve()
+    monkeypatch.setattr(cli_mod, "_resolve_and_project", lambda: (resolve, project))
+    monkeypatch.setattr(cli_mod.backend, "connect", lambda *a, **k: resolve)
+    monkeypatch.setattr(cli_mod.backend, "current_project", lambda *a, **k: project)
+    return project
+
+
+def test_media_import_hands_resolve_plain_paths(monkeypatch, tmp_path):
+    project, asked = _import_project(monkeypatch), []
+    files = [tmp_path / "a.mp4", tmp_path / "b.wav"]
+    for f in files:
+        f.write_bytes(b"x")
+
+    def imported(paths):
+        asked.extend(paths)
+        return [FakeClip(p) for p in paths if isinstance(p, str)]  # a dictionary is only for an image sequence
+
+    project.pool.ImportMedia = imported
+    r = CliRunner().invoke(cli_mod.cli, ["--json", "media", "import", *map(str, files)])
+    assert r.exit_code == 0, r.output
+    assert asked == [str(f.resolve()) for f in files]
+    assert json.loads(r.output)["result"] == ["clip-a.mp4", "clip-b.wav"]
+
+
+def test_media_import_says_when_a_file_was_left_out(monkeypatch, tmp_path):
+    project = _import_project(monkeypatch)
+    files = [tmp_path / "a.mp4", tmp_path / "b.txt"]
+    for f in files:
+        f.write_bytes(b"x")
+    project.pool.ImportMedia = lambda paths: [FakeClip(paths[0])]
+    r = CliRunner().invoke(cli_mod.cli, ["--json", "media", "import", *map(str, files)])
+    assert r.exit_code == 1 and "1 of 2" in json.loads(r.output)["error"]
+
+
+def test_fusion_import_fails_when_the_comp_was_not_attached(monkeypatch, comp_file):
+    project = _import_project(monkeypatch)
+    item = FakeItem("clip", 108000, 108150, 1)
+    project.current.tracks[1].append(item)
+    r = CliRunner().invoke(cli_mod.cli, ["--json", "fusion", "import", item.id, str(comp_file)])
+    assert r.exit_code == 0 and json.loads(r.output)["result"]["fusion_comps"] == 1
+    item.ImportFusionComp = lambda path: FakeComp()  # Resolve answers with a comp it never put on the clip
+    r = CliRunner().invoke(cli_mod.cli, ["--json", "fusion", "import", item.id, str(comp_file)])
+    assert r.exit_code == 1 and "did not attach" in json.loads(r.output)["error"]
